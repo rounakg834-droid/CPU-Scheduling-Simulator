@@ -384,6 +384,7 @@ tbody tr:hover {
   border-right: 1px solid rgba(2, 6, 23, 0.3);
   position: relative;
   flex-shrink: 0;
+  min-width: 44px;
 }
 
 .gantt-segment:last-child {

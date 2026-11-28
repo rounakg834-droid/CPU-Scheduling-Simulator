@@ -3,28 +3,35 @@ const state = {
   lastResult: null,
 };
 
-const elements = {
-  processForm: document.getElementById('process-form'),
-  pid: document.getElementById('pid'),
-  arrival: document.getElementById('arrival'),
-  burst: document.getElementById('burst'),
-  priority: document.getElementById('priority'),
-  algorithm: document.getElementById('algorithm'),
-  quantumField: document.getElementById('quantum-field'),
-  quantum: document.getElementById('quantum'),
-  processTable: document.getElementById('process-table-body'),
-  resultsTable: document.getElementById('results-table-body'),
-  gantt: document.getElementById('gantt-chart'),
-  message: document.getElementById('message'),
-  averageWaiting: document.getElementById('avg-waiting'),
-  averageTurnaround: document.getElementById('avg-turnaround'),
-  cpuUtilization: document.getElementById('cpu-utilization'),
-  totalTime: document.getElementById('total-time'),
-};
+let elements = {};
 
 const PROCESS_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#f472b6', '#a78bfa', '#fb7185', '#34d399', '#facc15'];
 
+function initElements() {
+  elements = {
+    processForm: document.getElementById('process-form'),
+    pid: document.getElementById('pid'),
+    arrival: document.getElementById('arrival'),
+    burst: document.getElementById('burst'),
+    priority: document.getElementById('priority'),
+    algorithm: document.getElementById('algorithm'),
+    quantumField: document.getElementById('quantum-field'),
+    quantum: document.getElementById('quantum'),
+    runSimulation: document.getElementById('run-simulation'),
+    resetProcesses: document.getElementById('reset-processes'),
+    processTable: document.getElementById('process-table-body'),
+    resultsTable: document.getElementById('results-table-body'),
+    gantt: document.getElementById('gantt-chart'),
+    message: document.getElementById('message'),
+    averageWaiting: document.getElementById('avg-waiting'),
+    averageTurnaround: document.getElementById('avg-turnaround'),
+    cpuUtilization: document.getElementById('cpu-utilization'),
+    totalTime: document.getElementById('total-time'),
+  };
+}
+
 function showMessage(text, type = '') {
+  if (!elements.message) return;
   elements.message.textContent = text;
   elements.message.className = `status-message ${type}`.trim();
 }
@@ -36,34 +43,58 @@ function createCell(row, value) {
   return cell;
 }
 
+function safeReplaceChildren(element, ...nodes) {
+  if (!element) return;
+  if (typeof element.replaceChildren === 'function') {
+    element.replaceChildren(...nodes);
+  } else {
+    element.innerHTML = '';
+    element.append(...nodes);
+  }
+}
+
 function appendEmptyRow(tableBody, message, columnCount) {
+  if (!tableBody) return;
   const row = document.createElement('tr');
   const cell = createCell(row, message);
   cell.colSpan = columnCount;
   cell.className = 'empty-state';
-  tableBody.replaceChildren(row);
+  safeReplaceChildren(tableBody, row);
 }
 
 function clearResults(message = 'Run a simulation to view process metrics.') {
   state.lastResult = null;
-  elements.averageWaiting.textContent = '0.00';
-  elements.averageTurnaround.textContent = '0.00';
-  elements.cpuUtilization.textContent = '0%';
-  elements.totalTime.textContent = '0';
-  elements.gantt.replaceChildren();
-  const emptyChart = document.createElement('div');
-  emptyChart.className = 'empty-state';
-  emptyChart.textContent = 'No simulation results yet.';
-  elements.gantt.appendChild(emptyChart);
-  appendEmptyRow(elements.resultsTable, message, 6);
+  if (elements.averageWaiting) elements.averageWaiting.textContent = '0.00';
+  if (elements.averageTurnaround) elements.averageTurnaround.textContent = '0.00';
+  if (elements.cpuUtilization) elements.cpuUtilization.textContent = '0%';
+  if (elements.totalTime) elements.totalTime.textContent = '0';
+  if (elements.gantt) {
+    const emptyChart = document.createElement('div');
+    emptyChart.className = 'empty-state';
+    emptyChart.textContent = 'No simulation results yet.';
+    safeReplaceChildren(elements.gantt, emptyChart);
+  }
+  if (elements.resultsTable) {
+    appendEmptyRow(elements.resultsTable, message, 6);
+  }
 }
 
 function parseProcessInput() {
+  const pidVal = elements.pid ? elements.pid.value.trim() : '';
+  const arrivalVal = elements.arrival ? elements.arrival.value.trim() : '';
+  const burstVal = elements.burst ? elements.burst.value.trim() : '';
+  const priorityVal = elements.priority ? elements.priority.value.trim() : '';
+
+  const nextSeq = state.processes.length
+    ? Math.max(...state.processes.map((item) => item.sequence ?? 0)) + 1
+    : 0;
+  const defaultPid = `P${nextSeq + 1}`;
+
   return {
-    id: elements.pid.value.trim(),
-    arrival: elements.arrival.valueAsNumber,
-    burst: elements.burst.valueAsNumber,
-    priority: elements.priority.valueAsNumber,
+    id: pidVal || defaultPid,
+    arrival: arrivalVal === '' ? 0 : elements.arrival.valueAsNumber,
+    burst: burstVal === '' ? NaN : elements.burst.valueAsNumber,
+    priority: priorityVal === '' ? 0 : elements.priority.valueAsNumber,
   };
 }
 
@@ -80,14 +111,16 @@ function validateProcess(process) {
   if (!Number.isFinite(process.priority) || process.priority < 0) {
     return 'Priority must be a valid number greater than or equal to 0.';
   }
-  if (state.processes.some((item) => item.id.toLocaleLowerCase() === process.id.toLocaleLowerCase())) {
+  if (state.processes.some((item) => item.id.toLowerCase() === process.id.toLowerCase())) {
     return `Process ID "${process.id}" already exists.`;
   }
   return null;
 }
 
 function addProcess(event) {
-  event.preventDefault();
+  if (event && typeof event.preventDefault === 'function') {
+    event.preventDefault();
+  }
   const process = parseProcessInput();
   const error = validateProcess(process);
   if (error) {
@@ -96,14 +129,14 @@ function addProcess(event) {
   }
 
   process.sequence = state.processes.length
-    ? Math.max(...state.processes.map((item) => item.sequence)) + 1
+    ? Math.max(...state.processes.map((item) => item.sequence ?? 0)) + 1
     : 0;
   state.processes.push(process);
   renderProcessTable();
   clearResults();
   showMessage(`Process ${process.id} added successfully.`, 'success');
-  elements.processForm.reset();
-  elements.pid.focus();
+  if (elements.processForm) elements.processForm.reset();
+  if (elements.pid) elements.pid.focus();
 }
 
 function removeProcess(processId) {
@@ -114,6 +147,7 @@ function removeProcess(processId) {
 }
 
 function renderProcessTable() {
+  if (!elements.processTable) return;
   if (!state.processes.length) {
     appendEmptyRow(elements.processTable, 'No processes added yet.', 5);
     return;
@@ -137,7 +171,7 @@ function renderProcessTable() {
     return row;
   });
 
-  elements.processTable.replaceChildren(...rows);
+  safeReplaceChildren(elements.processTable, ...rows);
 }
 
 function sortByArrivalAndInputOrder(a, b) {
@@ -230,9 +264,10 @@ function runRoundRobin(processes, quantum, segments, recordExecution) {
       nextProcess += 1;
     }
 
-    if (process.remaining > 0) {
+    if (process.remaining > 1e-9) {
       readyQueue.push(process);
     } else {
+      process.remaining = 0;
       process.completionTime = currentTime;
       completed += 1;
     }
@@ -286,9 +321,11 @@ function buildSchedule(inputProcesses, algorithm, quantum) {
 }
 
 function renderGanttChart(result) {
+  if (!elements.gantt) return;
   const row = document.createElement('div');
   row.className = 'gantt-row';
   const totalTime = Math.max(result.totalTime, 1);
+  const fmt = (t) => (Number.isInteger(t) ? String(t) : t.toFixed(2));
 
   result.segments.forEach((segment) => {
     const width = ((segment.end - segment.start) / totalTime) * 100;
@@ -298,52 +335,81 @@ function renderGanttChart(result) {
     if (segment.color) {
       block.style.backgroundColor = segment.color;
     }
-    block.title = `${segment.processId ?? 'Idle'}: ${segment.start} - ${segment.end}`;
+    const label = segment.processId ?? 'Idle';
+    block.title = `${label}: ${segment.start} - ${segment.end}`;
 
     const processLabel = document.createElement('span');
-    processLabel.textContent = segment.processId ?? 'Idle';
+    processLabel.textContent = label;
     const timeLabel = document.createElement('span');
     timeLabel.className = 'segment-range';
-    timeLabel.textContent = `[${segment.start}, ${segment.end}]`;
+    timeLabel.textContent = `[${fmt(segment.start)}, ${fmt(segment.end)}]`;
     block.append(processLabel, timeLabel);
     row.appendChild(block);
   });
 
-  elements.gantt.replaceChildren(row);
+  safeReplaceChildren(elements.gantt, row);
 }
 
 function renderResults(result) {
   renderGanttChart(result);
-  elements.averageWaiting.textContent = result.averageWaiting.toFixed(2);
-  elements.averageTurnaround.textContent = result.averageTurnaround.toFixed(2);
-  elements.cpuUtilization.textContent = `${result.cpuUtilization.toFixed(2)}%`;
-  elements.totalTime.textContent = String(result.totalTime);
+  if (elements.averageWaiting) elements.averageWaiting.textContent = result.averageWaiting.toFixed(2);
+  if (elements.averageTurnaround) elements.averageTurnaround.textContent = result.averageTurnaround.toFixed(2);
+  const utilStr = Number.isInteger(result.cpuUtilization)
+    ? `${result.cpuUtilization}%`
+    : `${result.cpuUtilization.toFixed(2)}%`;
+  if (elements.cpuUtilization) elements.cpuUtilization.textContent = utilStr;
+  if (elements.totalTime) {
+    elements.totalTime.textContent = Number.isInteger(result.totalTime)
+      ? String(result.totalTime)
+      : result.totalTime.toFixed(2);
+  }
 
-  const rows = result.results.map((process) => {
-    const row = document.createElement('tr');
-    createCell(row, process.id);
-    createCell(row, process.firstCPUStart);
-    createCell(row, process.completionTime);
-    createCell(row, process.turnaroundTime.toFixed(2));
-    createCell(row, process.waitingTime.toFixed(2));
-    createCell(row, process.responseTime.toFixed(2));
-    return row;
-  });
-  elements.resultsTable.replaceChildren(...rows);
+  if (elements.resultsTable) {
+    const fmt = (t) => (Number.isInteger(t) ? String(t) : t.toFixed(2));
+    const rows = result.results.map((process) => {
+      const row = document.createElement('tr');
+      createCell(row, process.id);
+      createCell(row, fmt(process.firstCPUStart));
+      createCell(row, fmt(process.completionTime));
+      createCell(row, process.turnaroundTime.toFixed(2));
+      createCell(row, process.waitingTime.toFixed(2));
+      createCell(row, process.responseTime.toFixed(2));
+      return row;
+    });
+    safeReplaceChildren(elements.resultsTable, ...rows);
+  }
 }
 
 function setQuantumVisibility() {
-  elements.quantumField.classList.toggle('hidden', elements.algorithm.value !== 'RR');
+  if (elements.quantumField && elements.algorithm) {
+    elements.quantumField.classList.toggle('hidden', elements.algorithm.value !== 'RR');
+  }
 }
 
-function runSimulation() {
+function runSimulation(event) {
+  if (event && typeof event.preventDefault === 'function') {
+    event.preventDefault();
+  }
+
+  // If no processes added yet, but user filled form inputs, auto-add
+  if (!state.processes.length && elements.burst && elements.burst.value.trim() !== '') {
+    const process = parseProcessInput();
+    const error = validateProcess(process);
+    if (!error) {
+      process.sequence = 0;
+      state.processes.push(process);
+      renderProcessTable();
+      if (elements.processForm) elements.processForm.reset();
+    }
+  }
+
   if (!state.processes.length) {
     showMessage('Add at least one process before running the simulation.', 'error');
     return;
   }
 
-  const algorithm = elements.algorithm.value;
-  const quantum = elements.quantum.valueAsNumber;
+  const algorithm = elements.algorithm ? elements.algorithm.value : 'FCFS';
+  const quantum = elements.quantum ? elements.quantum.valueAsNumber : 2;
   if (algorithm === 'RR' && (!Number.isFinite(quantum) || quantum <= 0)) {
     showMessage('Round Robin requires a valid time quantum greater than 0.', 'error');
     return;
@@ -357,29 +423,55 @@ function runSimulation() {
 
 function resetSimulation() {
   state.processes = [];
-  elements.processForm.reset();
+  if (elements.processForm) elements.processForm.reset();
   renderProcessTable();
   clearResults();
   showMessage('All processes and results have been reset.', 'success');
 }
 
-elements.processForm.addEventListener('submit', addProcess);
-elements.algorithm.addEventListener('change', () => {
-  setQuantumVisibility();
-  if (state.lastResult) {
-    clearResults('Run simulation to calculate results for the selected algorithm.');
-    showMessage('Algorithm changed. Run the simulation to update results.');
-  }
-});
-elements.quantum.addEventListener('input', () => {
-  if (state.lastResult) {
-    clearResults('Run simulation to calculate results for the current time quantum.');
-    showMessage('Time quantum changed. Run the simulation to update results.');
-  }
-});
-document.getElementById('run-simulation').addEventListener('click', runSimulation);
-document.getElementById('reset-processes').addEventListener('click', resetSimulation);
+function init() {
+  initElements();
 
-setQuantumVisibility();
-renderProcessTable();
-clearResults();
+  if (elements.processForm) {
+    elements.processForm.addEventListener('submit', addProcess);
+  }
+  if (elements.algorithm) {
+    elements.algorithm.addEventListener('change', () => {
+      setQuantumVisibility();
+      if (state.lastResult) {
+        clearResults('Run simulation to calculate results for the selected algorithm.');
+        showMessage('Algorithm changed. Run the simulation to update results.');
+      }
+    });
+  }
+  if (elements.quantum) {
+    elements.quantum.addEventListener('input', () => {
+      if (state.lastResult) {
+        clearResults('Run simulation to calculate results for the current time quantum.');
+        showMessage('Time quantum changed. Run the simulation to update results.');
+      }
+    });
+    elements.quantum.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runSimulation();
+      }
+    });
+  }
+  if (elements.runSimulation) {
+    elements.runSimulation.addEventListener('click', runSimulation);
+  }
+  if (elements.resetProcesses) {
+    elements.resetProcesses.addEventListener('click', resetSimulation);
+  }
+
+  setQuantumVisibility();
+  renderProcessTable();
+  clearResults();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
